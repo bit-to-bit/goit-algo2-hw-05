@@ -1,14 +1,14 @@
 [project]
-name = "goit-algo2-hw-04"
+name = "goit-algo2-hw-05"
 version = "0.1.0"
-description = "Trie (Prefix Tree)"
+description = "Big Data Algorithms: Bloom Filter and HyperLogLog"
 authors = [
     {name = "bit-to-bit",email = "vasiliy.pykhteev@gmail.com"}
 ]
 license = {text = "MIT"}
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = ["mmh3>=5.0", "hyperloglog>=0.1.5"]
 
 
 [build-system]

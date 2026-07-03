@@ -1,217 +1,180 @@
-from main1 import Homework
-from main2 import LongestCommonWord
+import json
+import os
+import tempfile
+import unittest
 
-PASS = "PASS"
-FAIL = "FAIL"
-
-
-def run_test(name, actual, expected):
-    status = PASS if actual == expected else FAIL
-    print(f"  {status}  {name}")
-    if actual != expected:
-        print(f"         Expected: {expected!r}, Got: {actual!r}")
+from main1 import BloomFilter, check_password_uniqueness
+from main2 import count_unique_exact, count_unique_hyperloglog, load_ip_addresses
 
 
-def run_exception_test(name, func, exception_type):
-    try:
-        func()
-        print(
-            f"  {FAIL}  {name} — expected {exception_type.__name__}, no exception raised"
-        )
-    except exception_type:
-        print(f"  {PASS}  {name}")
-    except Exception as e:
-        print(f"  {FAIL}  {name} — unexpected exception: {type(e).__name__}: {e}")
+class TestBloomFilter(unittest.TestCase):
+    def setUp(self):
+        self.bloom = BloomFilter(size=1000, num_hashes=3)
+
+    def test_add_and_contains(self):
+        self.bloom.add("secret")
+        self.assertTrue(self.bloom.contains("secret"))
+
+    def test_not_contains(self):
+        self.assertFalse(self.bloom.contains("notadded"))
+
+    def test_empty_string(self):
+        self.bloom.add("")
+        self.assertFalse(self.bloom.contains(""))
+
+    def test_none_value(self):
+        self.bloom.add(None)
+        self.assertFalse(self.bloom.contains(None))
+
+    def test_multiple_items(self):
+        items = ["alpha", "beta", "gamma"]
+        for item in items:
+            self.bloom.add(item)
+        for item in items:
+            self.assertTrue(self.bloom.contains(item))
+
+    def test_non_string_not_added(self):
+        self.bloom.add(12345)
+        self.assertFalse(self.bloom.contains(12345))
+
+    def test_different_num_hashes(self):
+        bf = BloomFilter(size=500, num_hashes=5)
+        bf.add("test")
+        self.assertTrue(bf.contains("test"))
+        self.assertFalse(bf.contains("other"))
 
 
-def test_task1():
-    print("\n" + "=" * 60)
-    print("TASK 1 — Homework: count_words_with_suffix, has_prefix")
-    print("=" * 60)
+class TestCheckPasswordUniqueness(unittest.TestCase):
+    def setUp(self):
+        self.bloom = BloomFilter(size=1000, num_hashes=3)
+        existing = ["password123", "admin123", "qwerty123"]
+        for p in existing:
+            self.bloom.add(p)
 
-    trie = Homework()
-    words = ["apple", "application", "banana", "cat"]
-    for i, word in enumerate(words):
-        trie.put(word, i)
+    def test_already_used_password(self):
+        results = check_password_uniqueness(self.bloom, ["password123"])
+        self.assertEqual(results["password123"], "вже використаний")
 
-    print("\n[count_words_with_suffix]")
-    run_test(
-        'count_words_with_suffix("e") == 1  (apple)',
-        trie.count_words_with_suffix("e"),
-        1,
-    )
-    run_test(
-        'count_words_with_suffix("ion") == 1  (application)',
-        trie.count_words_with_suffix("ion"),
-        1,
-    )
-    run_test(
-        'count_words_with_suffix("a") == 1  (banana)',
-        trie.count_words_with_suffix("a"),
-        1,
-    )
-    run_test(
-        'count_words_with_suffix("at") == 1  (cat)',
-        trie.count_words_with_suffix("at"),
-        1,
-    )
-    run_test(
-        'count_words_with_suffix("le") == 1  (apple)',
-        trie.count_words_with_suffix("le"),
-        1,
-    )
-    run_test(
-        'count_words_with_suffix("na") == 1  (banana)',
-        trie.count_words_with_suffix("na"),
-        1,
-    )
-    run_test(
-        'count_words_with_suffix("xyz") == 0', trie.count_words_with_suffix("xyz"), 0
-    )
-    run_test(
-        'count_words_with_suffix("apple") == 1  (full word)',
-        trie.count_words_with_suffix("apple"),
-        1,
-    )
+    def test_unique_password(self):
+        results = check_password_uniqueness(self.bloom, ["brandnew"])
+        self.assertEqual(results["brandnew"], "унікальний")
 
-    print("\n[has_prefix]")
-    run_test('has_prefix("app") == True', trie.has_prefix("app"), True)
-    run_test('has_prefix("bat") == False', trie.has_prefix("bat"), False)
-    run_test('has_prefix("ban") == True', trie.has_prefix("ban"), True)
-    run_test('has_prefix("ca") == True', trie.has_prefix("ca"), True)
-    run_test(
-        'has_prefix("apple") == True  (full word as prefix)',
-        trie.has_prefix("apple"),
-        True,
-    )
-    run_test('has_prefix("xyz") == False', trie.has_prefix("xyz"), False)
+    def test_empty_list(self):
+        results = check_password_uniqueness(self.bloom, [])
+        self.assertEqual(results, {})
 
-    print("\n[Error handling]")
-    run_exception_test(
-        "count_words_with_suffix(123) raises TypeError",
-        lambda: trie.count_words_with_suffix(123),
-        TypeError,
-    )
-    run_exception_test(
-        "count_words_with_suffix(None) raises TypeError",
-        lambda: trie.count_words_with_suffix(None),
-        TypeError,
-    )
-    run_exception_test(
-        'count_words_with_suffix("") raises ValueError',
-        lambda: trie.count_words_with_suffix(""),
-        ValueError,
-    )
-    run_exception_test(
-        "has_prefix(42) raises TypeError", lambda: trie.has_prefix(42), TypeError
-    )
-    run_exception_test(
-        "has_prefix(None) raises TypeError", lambda: trie.has_prefix(None), TypeError
-    )
-    run_exception_test(
-        'has_prefix("") raises ValueError', lambda: trie.has_prefix(""), ValueError
-    )
+    def test_mixed_passwords(self):
+        results = check_password_uniqueness(self.bloom, ["admin123", "newone"])
+        self.assertEqual(results["admin123"], "вже використаний")
+        self.assertEqual(results["newone"], "унікальний")
 
-    print("\n[Case sensitivity]")
-    trie2 = Homework()
-    trie2.put("Apple", 0)
-    trie2.put("apple", 1)
-    run_test(
-        'count_words_with_suffix("Apple") == 1  (case sensitive)',
-        trie2.count_words_with_suffix("Apple"),
-        1,
-    )
-    run_test('has_prefix("App") == True', trie2.has_prefix("App"), True)
-    run_test('has_prefix("app") == True', trie2.has_prefix("app"), True)
-    run_test('has_prefix("APP") == False', trie2.has_prefix("APP"), False)
+    def test_example_from_task(self):
+        bloom = BloomFilter(size=1000, num_hashes=3)
+        for p in ["password123", "admin123", "qwerty123"]:
+            bloom.add(p)
+        results = check_password_uniqueness(bloom, ["password123", "newpassword", "admin123", "guest"])
+        self.assertEqual(results["password123"], "вже використаний")
+        self.assertEqual(results["newpassword"], "унікальний")
+        self.assertEqual(results["admin123"], "вже використаний")
+        self.assertEqual(results["guest"], "унікальний")
+
+    def test_unique_password_added_to_filter(self):
+        bloom = BloomFilter(size=1000, num_hashes=3)
+        results = check_password_uniqueness(bloom, ["fresh1", "fresh1"])
+        self.assertEqual(results["fresh1"], "вже використаний")
+
+    def test_none_in_list(self):
+        results = check_password_uniqueness(self.bloom, [None])
+        self.assertIn(None, results)
+
+    def test_empty_string_in_list(self):
+        results = check_password_uniqueness(self.bloom, [""])
+        self.assertIn("", results)
 
 
-def test_task2():
-    print("\n" + "=" * 60)
-    print("TASK 2 — LongestCommonWord: find_longest_common_word")
-    print("=" * 60)
+class TestLoadIpAddresses(unittest.TestCase):
+    def _make_temp_log(self, lines):
+        tmp = tempfile.NamedTemporaryFile(mode="w", suffix=".log", delete=False, encoding="utf-8")
+        for line in lines:
+            tmp.write(line + "\n")
+        tmp.close()
+        return tmp.name
 
-    print("\n[Basic tests from assignment]")
-    trie = LongestCommonWord()
-    run_test(
-        '["flower","flow","flight"] == "fl"',
-        trie.find_longest_common_word(["flower", "flow", "flight"]),
-        "fl",
-    )
+    def test_valid_lines_parsed(self):
+        lines = [
+            json.dumps({"remote_addr": "1.2.3.4"}),
+            json.dumps({"remote_addr": "5.6.7.8"}),
+        ]
+        path = self._make_temp_log(lines)
+        try:
+            result = load_ip_addresses(path)
+            self.assertEqual(result, ["1.2.3.4", "5.6.7.8"])
+        finally:
+            os.unlink(path)
 
-    trie = LongestCommonWord()
-    run_test(
-        '["interspecies","interstellar","interstate"] == "inters"',
-        trie.find_longest_common_word(["interspecies", "interstellar", "interstate"]),
-        "inters",
-    )
+    def test_invalid_json_skipped(self):
+        lines = [
+            json.dumps({"remote_addr": "1.1.1.1"}),
+            "not a json line {{{{",
+            json.dumps({"remote_addr": "2.2.2.2"}),
+        ]
+        path = self._make_temp_log(lines)
+        try:
+            result = load_ip_addresses(path)
+            self.assertEqual(result, ["1.1.1.1", "2.2.2.2"])
+        finally:
+            os.unlink(path)
 
-    trie = LongestCommonWord()
-    run_test(
-        '["dog","racecar","car"] == ""',
-        trie.find_longest_common_word(["dog", "racecar", "car"]),
-        "",
-    )
+    def test_missing_remote_addr_skipped(self):
+        lines = [
+            json.dumps({"other_field": "value"}),
+            json.dumps({"remote_addr": "3.3.3.3"}),
+        ]
+        path = self._make_temp_log(lines)
+        try:
+            result = load_ip_addresses(path)
+            self.assertEqual(result, ["3.3.3.3"])
+        finally:
+            os.unlink(path)
 
-    print("\n[Edge cases]")
-    trie = LongestCommonWord()
-    run_test(
-        '["hello"] == "hello"  (single word)',
-        trie.find_longest_common_word(["hello"]),
-        "hello",
-    )
+    def test_empty_file(self):
+        path = self._make_temp_log([])
+        try:
+            result = load_ip_addresses(path)
+            self.assertEqual(result, [])
+        finally:
+            os.unlink(path)
 
-    trie = LongestCommonWord()
-    run_test(
-        '["abc","abc","abc"] == "abc"  (identical words)',
-        trie.find_longest_common_word(["abc", "abc", "abc"]),
-        "abc",
-    )
 
-    trie = LongestCommonWord()
-    run_test(
-        '["ab","abc"] == "ab"  (one is prefix of another)',
-        trie.find_longest_common_word(["ab", "abc"]),
-        "ab",
-    )
+class TestCountUnique(unittest.TestCase):
+    def setUp(self):
+        self.ip_list = ["1.1.1.1", "2.2.2.2", "1.1.1.1", "3.3.3.3", "2.2.2.2"]
 
-    trie = LongestCommonWord()
-    run_test(
-        '["abc","ab"] == "ab"  (reverse order)',
-        trie.find_longest_common_word(["abc", "ab"]),
-        "ab",
-    )
+    def test_exact_count(self):
+        count, elapsed = count_unique_exact(self.ip_list)
+        self.assertEqual(count, 3)
+        self.assertGreaterEqual(elapsed, 0)
 
-    print("\n[Invalid input handling]")
-    trie = LongestCommonWord()
-    run_test('[] == ""  (empty list)', trie.find_longest_common_word([]), "")
+    def test_exact_count_all_unique(self):
+        ips = ["1.0.0.1", "1.0.0.2", "1.0.0.3"]
+        count, _ = count_unique_exact(ips)
+        self.assertEqual(count, 3)
 
-    trie = LongestCommonWord()
-    run_test('None == ""', trie.find_longest_common_word(None), "")
+    def test_exact_count_empty(self):
+        count, _ = count_unique_exact([])
+        self.assertEqual(count, 0)
 
-    trie = LongestCommonWord()
-    run_test(
-        '"string" == ""  (not a list)', trie.find_longest_common_word("string"), ""
-    )
+    def test_hyperloglog_approximate(self):
+        large_list = [f"192.168.{i // 256}.{i % 256}" for i in range(1000)]
+        exact_count, _ = count_unique_exact(large_list)
+        hll_count, elapsed = count_unique_hyperloglog(large_list)
+        self.assertGreaterEqual(elapsed, 0)
+        self.assertAlmostEqual(hll_count, exact_count, delta=exact_count * 0.05)
 
-    trie = LongestCommonWord()
-    run_test(
-        '["hello", 123] == ""  (non-string element)',
-        trie.find_longest_common_word(["hello", 123]),
-        "",
-    )
-
-    trie = LongestCommonWord()
-    run_test(
-        '[123, 456] == ""  (all non-strings)',
-        trie.find_longest_common_word([123, 456]),
-        "",
-    )
+    def test_hyperloglog_empty(self):
+        count, _ = count_unique_hyperloglog([])
+        self.assertEqual(count, 0)
 
 
 if __name__ == "__main__":
-    test_task1()
-    test_task2()
-    print("\n" + "=" * 60)
-    print("All tests completed.")
-    print("=" * 60)
+    unittest.main(verbosity=2)

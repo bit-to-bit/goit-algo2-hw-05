@@ -1,1 +1,2 @@
-
+mmh3>=5.0
+hyperloglog>=0.1.5

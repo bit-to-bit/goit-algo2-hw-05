@@ -1,42 +1,52 @@
-from trie import Trie
+import mmh3
 
 
-class Homework(Trie):
-    def count_words_with_suffix(self, pattern) -> int:
-        if not isinstance(pattern, str):
-            raise TypeError(f"Illegal argument: pattern = {pattern} must be a string")
-        if not pattern:
-            raise ValueError("Illegal argument: pattern must be a non-empty string")
-        words = self.keys()
-        return sum(1 for word in words if word.endswith(pattern))
+class BloomFilter:
+    def __init__(self, size: int, num_hashes: int):
+        self.size = size
+        self.num_hashes = num_hashes
+        self.bit_array = [0] * size
 
-    def has_prefix(self, prefix) -> bool:
-        if not isinstance(prefix, str):
-            raise TypeError(f"Illegal argument: prefix = {prefix} must be a string")
-        if not prefix:
-            raise ValueError("Illegal argument: prefix must be a non-empty string")
-        node = self.root
-        for char in prefix:
-            if char not in node.children:
+    def add(self, item: str) -> None:
+        if item is None or not isinstance(item, str) or item == "":
+            return
+        for i in range(self.num_hashes):
+            index = mmh3.hash(item, i) % self.size
+            self.bit_array[index] = 1
+
+    def contains(self, item: str) -> bool:
+        if item is None or not isinstance(item, str) or item == "":
+            return False
+        for i in range(self.num_hashes):
+            index = mmh3.hash(item, i) % self.size
+            if self.bit_array[index] == 0:
                 return False
-            node = node.children[char]
         return True
 
 
+def check_password_uniqueness(bloom: BloomFilter, passwords: list) -> dict:
+    results = {}
+    for password in passwords:
+        if password is None or not isinstance(password, str) or password == "":
+            results[password] = "деякоректне значення"
+            continue
+        if bloom.contains(password):
+            results[password] = "вже використаний"
+        else:
+            bloom.add(password)
+            results[password] = "унікальний"
+    return results
+
+
 if __name__ == "__main__":
-    trie = Homework()
-    words = ["apple", "application", "banana", "cat"]
-    for i, word in enumerate(words):
-        trie.put(word, i)
+    bloom = BloomFilter(size=1000, num_hashes=3)
 
-    assert trie.count_words_with_suffix("e") == 1
-    assert trie.count_words_with_suffix("ion") == 1
-    assert trie.count_words_with_suffix("a") == 1
-    assert trie.count_words_with_suffix("at") == 1
+    existing_passwords = ["password123", "admin123", "qwerty123"]
+    for password in existing_passwords:
+        bloom.add(password)
 
-    assert trie.has_prefix("app") == True
-    assert trie.has_prefix("bat") == False
-    assert trie.has_prefix("ban") == True
-    assert trie.has_prefix("ca") == True
+    new_passwords_to_check = ["password123", "newpassword", "admin123", "guest"]
+    results = check_password_uniqueness(bloom, new_passwords_to_check)
 
-    print("All assertions passed!")
+    for password, status in results.items():
+        print(f"Пароль '{password}' - {status}.")
